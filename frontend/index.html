@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stroke Risk Pre-Screening</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Stroke Risk Pre-Screening</h1>
+      <p class="muted">Project 89 &middot; decision-support prototype, not a diagnosis</p>
+    </div>
+    <div class="top-actions">
+      <span id="status" class="pill pill-off" role="status">Checking API...</span>
+      <button id="btn-settings" class="btn btn-ghost" type="button">Settings</button>
+    </div>
+  </header>
+
+  <div id="offline" class="banner" hidden></div>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" role="tab" data-tab="risk" aria-selected="true">Risk check</button>
+    <button class="tab" role="tab" data-tab="batch" aria-selected="false">Batch upload</button>
+    <button class="tab" role="tab" data-tab="model" aria-selected="false">Model</button>
+    <button class="tab" role="tab" data-tab="factors" aria-selected="false">Risk factors</button>
+    <button class="tab" role="tab" data-tab="data" aria-selected="false">Data explorer</button>
+  </nav>
+
+  <main>
+    <!-- ================= Risk check ================= -->
+    <section id="tab-risk" class="panel active">
+      <div class="grid-2">
+        <form id="patient-form" class="card" autocomplete="off">
+          <h2>Patient details</h2>
+          <div class="field"><label for="gender">Gender</label>
+            <select id="gender"><option>Female</option><option>Male</option></select></div>
+
+          <div class="field"><label for="age">Age <output id="age-out">60</output> years</label>
+            <input type="range" id="age" min="1" max="100" value="60"></div>
+
+          <div class="row">
+            <div class="field"><label for="hypertension">Hypertension</label>
+              <select id="hypertension"><option value="0">No</option><option value="1">Yes</option></select></div>
+            <div class="field"><label for="heart_disease">Heart disease</label>
+              <select id="heart_disease"><option value="0">No</option><option value="1">Yes</option></select></div>
+          </div>
+
+          <div class="row">
+            <div class="field"><label for="ever_married">Ever married</label>
+              <select id="ever_married"><option>Yes</option><option>No</option></select></div>
+            <div class="field"><label for="Residence_type">Residence</label>
+              <select id="Residence_type"><option>Urban</option><option>Rural</option></select></div>
+          </div>
+
+          <div class="field"><label for="work_type">Work type</label>
+            <select id="work_type">
+              <option>Private</option><option>Self-employed</option><option>Govt_job</option>
+              <option>children</option><option>Never_worked</option>
+            </select></div>
+
+          <div class="field"><label for="avg_glucose_level">Average glucose <output id="glucose-out">105</output> mg/dL</label>
+            <input type="range" id="avg_glucose_level" min="50" max="300" value="105"></div>
+
+          <div class="field"><label for="bmi">BMI <output id="bmi-out">27.0</output></label>
+            <input type="range" id="bmi" min="10" max="60" step="0.5" value="27">
+            <label class="check"><input type="checkbox" id="bmi-unknown"> BMI not known</label></div>
+
+          <div class="field"><label for="smoking_status">Smoking status</label>
+            <select id="smoking_status">
+              <option>never smoked</option><option>formerly smoked</option><option>smokes</option><option>Unknown</option>
+            </select></div>
+        </form>
+
+        <div class="stack">
+          <div class="card" id="result-card" aria-live="polite">
+            <h2>Result</h2>
+            <div id="result-error" class="error" hidden></div>
+            <div id="result-body">
+              <div class="metrics">
+                <div class="metric"><span class="metric-label">Model score</span><span id="m-prob" class="metric-value">-</span></div>
+                <div class="metric"><span class="metric-label">Risk band</span><span id="m-band" class="chip">-</span></div>
+                <div class="metric"><span class="metric-label">Threshold</span><span id="m-thr" class="metric-value">-</span></div>
+              </div>
+              <div class="meter"><div id="meter-fill" class="meter-fill"></div><div id="meter-thr" class="meter-thr"></div></div>
+              <p class="muted small" id="result-note"></p>
+              <div id="high-warning" class="warning" hidden>
+                Score is above the screening threshold: suggest clinical evaluation. Sudden face drooping,
+                arm weakness or speech trouble needs emergency care straight away.
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Why this score?</h2>
+            <div id="explain-chart" class="chart"></div>
+            <p id="explain-msg" class="muted small"></p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>What if...</h2>
+              <select id="whatif-var" aria-label="Variable to change">
+                <option value="age">Age</option>
+                <option value="avg_glucose_level">Glucose</option>
+                <option value="bmi">BMI</option>
+              </select>
+            </div>
+            <div id="whatif-chart" class="chart"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= Batch ================= -->
+    <section id="tab-batch" class="panel">
+      <div class="card">
+        <h2>Score many patients from a CSV</h2>
+        <p class="muted">Columns: gender, age, hypertension, heart_disease, ever_married, work_type,
+          Residence_type, avg_glucose_level, bmi (may be empty), smoking_status. Up to 500 rows.
+          Extra columns (for example the Kaggle id and stroke) are ignored.</p>
+        <div class="row-actions">
+          <input type="file" id="csv-file" accept=".csv">
+          <button id="btn-score" class="btn" type="button" disabled>Score patients</button>
+          <button id="btn-download" class="btn btn-ghost" type="button" hidden>Download results</button>
+          <button id="btn-sample" class="btn btn-ghost" type="button">Download sample CSV</button>
+        </div>
+        <div id="batch-msg" class="muted small"></div>
+        <div class="table-wrap"><table id="batch-table" class="table" hidden></table></div>
+      </div>
+    </section>
+
+    <!-- ================= Model ================= -->
+    <section id="tab-model" class="panel">
+      <div class="card">
+        <h2>Selected model</h2>
+        <p id="model-line" class="muted"></p>
+        <div id="model-metrics" class="metrics"></div>
+      </div>
+      <div class="card">
+        <h2>All models on the held-out test set</h2>
+        <div class="table-wrap"><table id="cmp-table" class="table"></table></div>
+        <p id="cmp-msg" class="muted small"></p>
+      </div>
+      <div class="grid-2">
+        <figure class="card"><img data-fig="roc_curves" alt="ROC curves"><figcaption>ROC curves</figcaption></figure>
+        <figure class="card"><img data-fig="final_confusion_matrix" alt="Confusion matrix of the selected model"><figcaption>Selected model, test set</figcaption></figure>
+      </div>
+      <div class="grid-2">
+        <figure class="card"><img data-fig="confusion_matrices" alt="Confusion matrices of all models"><figcaption>All models at the default 0.5 threshold</figcaption></figure>
+        <figure class="card"><img data-fig="threshold_tradeoff" alt="Accuracy versus recall by threshold"><figcaption>Accuracy / recall trade-off</figcaption></figure>
+      </div>
+    </section>
+
+    <!-- ================= Factors ================= -->
+    <section id="tab-factors" class="panel">
+      <div class="grid-2">
+        <figure class="card"><img data-fig="shap_bar" alt="Mean absolute SHAP values"><figcaption>Mean absolute SHAP value</figcaption></figure>
+        <figure class="card"><img data-fig="shap_summary" alt="SHAP summary plot"><figcaption>SHAP summary</figcaption></figure>
+        <figure class="card"><img data-fig="rf_importance" alt="Random forest importance"><figcaption>Random Forest importance</figcaption></figure>
+        <figure class="card"><img data-fig="lr_odds_ratios" alt="Logistic regression odds ratios"><figcaption>Logistic Regression odds ratios</figcaption></figure>
+      </div>
+      <div class="card">
+        <h2>Simple decision rules</h2>
+        <p class="muted small">Depth-3 tree; each leaf shows [no stroke, stroke] patient counts.</p>
+        <pre id="rules" class="rules">Loading...</pre>
+      </div>
+    </section>
+
+    <!-- ================= Data ================= -->
+    <section id="tab-data" class="panel">
+      <div class="card">
+        <div class="card-head">
+          <h2>Stroke rate by feature</h2>
+          <div class="row-actions">
+            <select id="data-feature" aria-label="Feature">
+              <option>age</option><option>avg_glucose_level</option><option>bmi</option>
+              <option>hypertension</option><option>heart_disease</option><option>ever_married</option>
+              <option>work_type</option><option>smoking_status</option><option>Residence_type</option><option>gender</option>
+            </select>
+            <label id="bins-wrap" class="small">Bins <input type="range" id="data-bins" min="4" max="15" value="8"></label>
+          </div>
+        </div>
+        <div id="data-chart" class="chart"></div>
+        <div class="table-wrap"><table id="data-table" class="table"></table></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="muted small">
+    Built on the Kaggle Stroke Prediction Dataset. Scores come from a model trained on SMOTE-balanced data,
+    so treat them as a ranking for pre-screening, not as the real-world chance of stroke.
+  </footer>
+
+  <dialog id="settings-dialog">
+    <form method="dialog" id="settings-form">
+      <h2>Backend connection</h2>
+      <label for="set-base">API URL</label>
+      <input id="set-base" type="url" placeholder="http://localhost:8000">
+      <label for="set-key">API key (only if the server needs one)</label>
+      <input id="set-key" type="password" autocomplete="off">
+      <div class="row-actions">
+        <button class="btn" value="save">Save</button>
+        <button class="btn btn-ghost" value="cancel">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

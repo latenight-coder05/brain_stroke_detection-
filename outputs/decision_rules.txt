@@ -1,0 +1,22 @@
+|--- age <= 67.50
+|   |--- age <= 47.50
+|   |   |--- bmi <= 45.70
+|   |   |   |--- weights: [2133.00, 5.00] class: 0
+|   |   |--- bmi >  45.70
+|   |   |   |--- weights: [59.00, 2.00] class: 0
+|   |--- age >  47.50
+|   |   |--- avg_glucose_level <= 161.58
+|   |   |   |--- weights: [921.00, 49.00] class: 0
+|   |   |--- avg_glucose_level >  161.58
+|   |   |   |--- weights: [197.00, 27.00] class: 0
+|--- age >  67.50
+|   |--- hypertension <= 0.50
+|   |   |--- avg_glucose_level <= 104.10
+|   |   |   |--- weights: [285.00, 38.00] class: 0
+|   |   |--- avg_glucose_level >  104.10
+|   |   |   |--- weights: [167.00, 40.00] class: 0
+|   |--- hypertension >  0.50
+|   |   |--- avg_glucose_level <= 81.75
+|   |   |   |--- weights: [27.00, 13.00] class: 0
+|   |   |--- avg_glucose_level >  81.75
+|   |   |   |--- weights: [99.00, 25.00] class: 0
