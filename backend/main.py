@@ -25,13 +25,17 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("stroke.api")
 
 
+def _load_service() -> ModelService | None:
+    try:
+        return ModelService()
+    except FileNotFoundError:
+        log.error("model file not found at %s - run the notebook first", config.MODEL_PATH)
+        return None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    try:
-        app.state.service = ModelService()
-    except FileNotFoundError:
-        app.state.service = None
-        log.error("model file not found at %s - run the notebook first", config.MODEL_PATH)
+    app.state.service = _load_service()
     yield
 
 
@@ -51,8 +55,14 @@ def verify_key(x_api_key: str = Header(default="")):
         raise HTTPException(status_code=401, detail="Invalid or missing API key")
 
 
+def _ensure_service(request: Request) -> ModelService | None:
+    if not hasattr(request.app.state, "service"):
+        request.app.state.service = _load_service()
+    return request.app.state.service
+
+
 def get_service(request: Request) -> ModelService:
-    svc = request.app.state.service
+    svc = _ensure_service(request)
     if svc is None:
         raise HTTPException(status_code=503, detail="Model not loaded. Train it with the notebook first.")
     return svc
@@ -61,7 +71,7 @@ def get_service(request: Request) -> ModelService:
 # ------------------------------------------------------------------ routes
 @app.get("/health", response_model=HealthOut, tags=["system"])
 def health(request: Request):
-    svc = request.app.state.service
+    svc = _ensure_service(request)
     return {"status": "ok" if svc else "model_missing", "model_loaded": svc is not None,
             "shap_available": importlib.util.find_spec("shap") is not None}
 

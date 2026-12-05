@@ -104,3 +104,8 @@ def test_analyze_csv_endpoint(client):
 def test_analyze_csv_endpoint_bad_csv_returns_400(client):
     r = client.post("/api/v1/analyze/csv", json={"csv_text": "gender,age\nMale,40\n"})
     assert r.status_code == 400
+
+
+def test_root_entrypoint_exports_app():
+    from main import app as root_app
+    assert root_app is app
