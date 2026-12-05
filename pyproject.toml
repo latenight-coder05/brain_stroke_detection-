@@ -2,7 +2,7 @@
 name = "stroke-risk-prescreening"
 version = "1.0.0"
 description = "Project 89 Brain Stroke Pre-Screening API and dashboard"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = [
     "fastapi>=0.110",
     "uvicorn[standard]>=0.27",

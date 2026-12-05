@@ -1,3 +1,6 @@
+import shutil
+from pathlib import Path
+
 import pytest
 
 from backend import config
@@ -88,3 +91,18 @@ def test_analyze_csv_without_ground_truth(svc):
 def test_analyze_csv_missing_column_raises(svc):
     with pytest.raises(ValueError, match="Missing column"):
         svc.analyze_csv("gender,age\nMale,50\n")
+
+
+def test_json_bundle_parity_and_fallback(svc, tmp_path):
+    json_src = Path(config.MODEL_PATH).with_suffix(".json")
+    assert json_src.exists()
+    json_svc = ModelService(json_src)
+    assert json_svc.predict(PATIENT) == svc.predict(PATIENT)
+    assert json_svc.info() == svc.info()
+
+    # Corrupt .joblib alongside valid .json -> falls back to JSON transparently
+    corrupt_joblib = tmp_path / "stroke_model.joblib"
+    corrupt_joblib.write_bytes(b"not-a-valid-joblib")
+    shutil.copy2(json_src, tmp_path / "stroke_model.json")
+    fallback_svc = ModelService(corrupt_joblib)
+    assert fallback_svc.predict(PATIENT) == svc.predict(PATIENT)

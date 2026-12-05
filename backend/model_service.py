@@ -1,15 +1,22 @@
 """All the model logic lives here, with no web framework imports, so it can be tested on its own."""
 import importlib.util
 import io
+import json
 import logging
+from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
 from pydantic import ValidationError
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score,
                              precision_score, recall_score, roc_auc_score,
                              roc_curve)
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 import utils
 from backend import config
@@ -90,9 +97,83 @@ def _clean_float(val, field: str, optional: bool = False):
     return num
 
 
+def _load_json_bundle(json_path: Path) -> dict:
+    """Reconstruct a fitted inference/SHAP bundle from a portable JSON export."""
+    payload = json.loads(json_path.read_text(encoding="utf-8"))
+    num_cols = payload["num_cols"]
+    cat_cols = payload["cat_cols"]
+    bin_cols = payload["bin_cols"]
+    all_cols = payload["all_cols"]
+
+    bg_df = pd.DataFrame(payload["background"])[all_cols]
+    bg_df["bmi"] = pd.to_numeric(bg_df["bmi"], errors="coerce")
+
+    prep = ColumnTransformer(
+        [
+            (
+                "num",
+                Pipeline([("imp", SimpleImputer(strategy="median")), ("scale", StandardScaler())]),
+                num_cols,
+            ),
+            (
+                "cat",
+                OneHotEncoder(
+                    categories=payload["cat_categories"],
+                    drop="if_binary",
+                    handle_unknown="ignore",
+                    sparse_output=False,
+                ),
+                cat_cols,
+            ),
+            ("bin", "passthrough", bin_cols),
+        ]
+    )
+    clf = LogisticRegression(**payload.get("best_params", {}))
+    pipe = Pipeline([("prep", prep), ("clf", clf)])
+    y_dummy = np.arange(len(bg_df)) % 2
+    pipe.fit(bg_df, y_dummy)
+
+    num_pipe = pipe.named_steps["prep"].named_transformers_["num"]
+    num_pipe.named_steps["imp"].statistics_ = np.asarray(payload["imputer_statistics"], dtype=np.float64)
+    scaler = num_pipe.named_steps["scale"]
+    scaler.mean_ = np.asarray(payload["scaler_mean"], dtype=np.float64)
+    scaler.scale_ = np.asarray(payload["scaler_scale"], dtype=np.float64)
+    scaler.var_ = np.asarray(payload["scaler_var"], dtype=np.float64)
+    scaler.n_samples_seen_ = np.int64(payload["scaler_n_samples_seen"])
+
+    fitted_clf = pipe.named_steps["clf"]
+    fitted_clf.coef_ = np.asarray(payload["coef"], dtype=np.float64)
+    fitted_clf.intercept_ = np.asarray(payload["intercept"], dtype=np.float64)
+    fitted_clf.classes_ = np.asarray(payload["classes"], dtype=np.int64)
+
+    return {
+        "pipeline": pipe,
+        "model_name": payload["model_name"],
+        "threshold": float(payload["threshold"]),
+        "background": bg_df,
+        "test_metrics": payload["test_metrics"],
+        "best_params": payload["best_params"],
+    }
+
+
 class ModelService:
     def __init__(self, path=config.MODEL_PATH):
-        self.bundle = joblib.load(path)
+        model_path = Path(path)
+        json_path = model_path.with_suffix(".json")
+        if model_path.suffix == ".json" and model_path.exists():
+            self.bundle = _load_json_bundle(model_path)
+        elif model_path.exists():
+            try:
+                self.bundle = joblib.load(model_path)
+            except Exception as exc:
+                if not json_path.exists():
+                    raise
+                log.warning("joblib load failed (%s); falling back to %s", exc, json_path)
+                self.bundle = _load_json_bundle(json_path)
+        elif json_path.exists():
+            self.bundle = _load_json_bundle(json_path)
+        else:
+            raise FileNotFoundError(model_path)
         self.pipeline = self.bundle["pipeline"]
         self.threshold = float(self.bundle["threshold"])
         self.name = self.bundle["model_name"]
@@ -339,6 +420,8 @@ def stroke_rate_by(feature, bins=8):
     allowed = utils.ALL_COLS
     if feature not in allowed:
         raise ValueError(f"unknown feature: {feature}")
+    if not config.DATA_PATH.exists():
+        raise ValueError("Training dataset CSV is not available on this server; upload a test CSV in Batch upload.")
     d = pd.read_csv(config.DATA_PATH)
     d["bmi"] = pd.to_numeric(d["bmi"], errors="coerce")
     if feature in utils.NUM_COLS:
