@@ -45,8 +45,13 @@ app = FastAPI(
     description="Serves the Project 89 stroke model. Decision-support prototype, not a medical device.",
     lifespan=lifespan,
 )
-app.add_middleware(CORSMiddleware, allow_origins=config.ALLOWED_ORIGINS,
-                   allow_methods=["GET", "POST"], allow_headers=["*"])   # lets the separate frontend call us
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.ALLOWED_ORIGINS,
+    allow_origin_regex=config.CORS_ORIGIN_REGEX or None,
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)   # lets the separate frontend call us
 
 
 # ------------------------------------------------------------ dependencies
