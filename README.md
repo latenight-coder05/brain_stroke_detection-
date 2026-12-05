@@ -42,11 +42,12 @@ models/  outputs/          created by the notebook
 pip install -r requirements.txt
 
 1) jupyter notebook stroke_prediction.ipynb        # Run All, creates the model
-2) uvicorn backend.main:app --reload --port 8000   # terminal 1: backend
-3) python -m http.server 3000 --directory frontend # terminal 2: frontend
+2) uvicorn backend.main:app --reload --port 8000   # serves both API and frontend at http://localhost:8000
+# Optional separate static server:
+3) python -m http.server 3000 --directory frontend
 ```
 
-Open http://localhost:3000. API docs (try requests in the browser): http://localhost:8000/docs
+Open http://localhost:8000 (or http://localhost:3000). API docs (try requests in the browser): http://localhost:8000/docs
 Tests: `pytest -q`
 
 If the frontend is served from another address or port, allow it on the backend:
@@ -62,6 +63,7 @@ with the Settings button in the page (or in `frontend/js/config.js`).
 | GET | /api/v1/model/comparison | All models' metrics |
 | POST | /api/v1/predict | Risk score and band for one patient |
 | POST | /api/v1/predict/batch | Up to 500 patients |
+| POST | /api/v1/analyze/csv | Full CSV scoring, ground-truth evaluation, and cohort SHAP |
 | POST | /api/v1/explain | Prediction plus SHAP contributions |
 | POST | /api/v1/whatif | Score curve when age, glucose or BMI changes |
 | GET | /api/v1/data/stroke-rate?feature=age&bins=8 | Stroke rate per group |

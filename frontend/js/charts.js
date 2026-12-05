@@ -58,5 +58,82 @@ const Charts = (() => {
     el.innerHTML = svg + "</svg>";
   }
 
-  return { hbars, curve, esc };
+  function rocCurve(el, points, { auc } = {}) {
+    if (!points || points.length < 2) {
+      el.innerHTML = '<p class="muted small">ROC curve requires both stroke (1) and no-stroke (0) cases in the uploaded CSV.</p>';
+      return;
+    }
+    const w = 460, h = 300, m = { l: 48, r: 18, t: 18, b: 44 };
+    const X = v => m.l + v * (w - m.l - m.r);
+    const Y = v => h - m.b - v * (h - m.t - m.b);
+    let svg = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="ROC curve">`;
+    for (let i = 0; i <= 4; i++) {
+      const v = i / 4;
+      svg += `<line x1="${m.l}" x2="${w - m.r}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/>`;
+      svg += `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${h - m.b}" class="grid"/>`;
+      svg += `<text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" class="tick">${v.toFixed(2)}</text>`;
+      svg += `<text x="${X(v)}" y="${h - m.b + 16}" text-anchor="middle" class="tick">${v.toFixed(2)}</text>`;
+    }
+    svg += `<line x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}" class="cur"/>`;
+    svg += `<path d="${points.map((p, i) => `${i ? "L" : "M"}${X(p.fpr).toFixed(1)},${Y(p.tpr).toFixed(1)}`).join(" ")}" class="line"/>`;
+    svg += `<text x="${(m.l + w - m.r) / 2}" y="${h - 6}" text-anchor="middle" class="cap">False positive rate</text>`;
+    svg += `<text x="${14}" y="${(m.t + h - m.b) / 2}" text-anchor="middle" transform="rotate(-90 14 ${(m.t + h - m.b) / 2})" class="cap">True positive rate</text>`;
+    if (auc !== null && auc !== undefined) {
+      svg += `<text x="${w - m.r - 6}" y="${h - m.b - 10}" text-anchor="end" class="val">AUC = ${auc.toFixed(3)}</text>`;
+    }
+    el.innerHTML = svg + "</svg>";
+  }
+
+  function thresholdCurve(el, sweep, { threshold } = {}) {
+    if (!sweep || !sweep.length) { el.innerHTML = '<p class="muted">No data.</p>'; return; }
+    const w = 460, h = 300, m = { l: 48, r: 18, t: 24, b: 44 };
+    const X = v => m.l + ((v - 0.05) / 0.90) * (w - m.l - m.r);
+    const Y = v => h - m.b - v * (h - m.t - m.b);
+    let svg = `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Metrics by threshold">`;
+    for (let i = 0; i <= 4; i++) {
+      const v = i / 4;
+      svg += `<line x1="${m.l}" x2="${w - m.r}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/>`;
+      svg += `<text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end" class="tick">${Math.round(v * 100)}%</text>`;
+    }
+    [0.1, 0.3, 0.5, 0.7, 0.9].forEach(v => {
+      svg += `<text x="${X(v)}" y="${h - m.b + 16}" text-anchor="middle" class="tick">${v.toFixed(1)}</text>`;
+    });
+    const path = (key, cls) => `<path d="${sweep.map((p, i) => `${i ? "L" : "M"}${X(p.threshold).toFixed(1)},${Y(p[key]).toFixed(1)}`).join(" ")}" class="${cls}"/>`;
+    svg += path("accuracy", "line line-acc");
+    svg += path("recall", "line line-rec");
+    svg += path("precision", "line line-prec");
+    if (threshold !== undefined) {
+      svg += `<line x1="${X(threshold)}" x2="${X(threshold)}" y1="${m.t}" y2="${h - m.b}" class="thr"/>`;
+      svg += `<text x="${X(threshold)}" y="${m.t - 6}" text-anchor="middle" class="thr-lbl">thr ${threshold.toFixed(2)}</text>`;
+    }
+    svg += `<text x="${m.l}" y="${m.t - 6}" class="cap" style="fill:var(--brand)">— Acc</text>`;
+    svg += `<text x="${m.l + 52}" y="${m.t - 6}" class="cap" style="fill:var(--pos)">— Rec</text>`;
+    svg += `<text x="${m.l + 104}" y="${m.t - 6}" class="cap" style="fill:var(--neg)">— Prec</text>`;
+    svg += `<text x="${(m.l + w - m.r) / 2}" y="${h - 6}" text-anchor="middle" class="cap">Decision threshold</text>`;
+    el.innerHTML = svg + "</svg>";
+  }
+
+  function confusionMatrix(el, cm) {
+    if (!cm) { el.innerHTML = ""; return; }
+    const total = cm.tn + cm.fp + cm.fn + cm.tp || 1;
+    const cell = (label, val, cls) => `
+      <div class="cm-cell ${cls}">
+        <span class="cm-val">${val}</span>
+        <span class="cm-lbl">${label} (${((val / total) * 100).toFixed(1)}%)</span>
+      </div>`;
+    el.innerHTML = `
+      <div class="cm-grid" role="table" aria-label="Confusion matrix">
+        <div class="cm-corner"></div>
+        <div class="cm-head">Pred: No</div>
+        <div class="cm-head">Pred: Yes</div>
+        <div class="cm-head">Actual: No</div>
+        ${cell("TN", cm.tn, "cm-ok")}
+        ${cell("FP", cm.fp, "cm-warn")}
+        <div class="cm-head">Actual: Yes</div>
+        ${cell("FN", cm.fn, "cm-err")}
+        ${cell("TP", cm.tp, "cm-ok")}
+      </div>`;
+  }
+
+  return { hbars, curve, rocCurve, thresholdCurve, confusionMatrix, esc };
 })();

@@ -13,11 +13,13 @@ import pandas as pd
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 
 from backend import config
 from backend.model_service import ModelService, stroke_rate_by
-from backend.schemas import (BatchIn, BatchOut, ExplanationOut, HealthOut, ModelInfo,
-                             PatientInput, PredictionOut, WhatIfIn, WhatIfOut)
+from backend.schemas import (BatchIn, BatchOut, CsvAnalysisOut, CsvAnalyzeIn,
+                             ExplanationOut, HealthOut, ModelInfo, PatientInput,
+                             PredictionOut, WhatIfIn, WhatIfOut)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("stroke.api")
@@ -96,6 +98,17 @@ def predict_batch(body: BatchIn, svc: ModelService = Depends(get_service)):
     return {"count": len(results), "results": results}
 
 
+@api.post("/analyze/csv", response_model=CsvAnalysisOut, tags=["prediction"])
+def analyze_csv(body: CsvAnalyzeIn, svc: ModelService = Depends(get_service)):
+    try:
+        out = svc.analyze_csv(body.csv_text, filename=body.filename)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    log.info("analyze_csv -> %d/%d rows scored (gt=%s)",
+             out["summary"]["valid_rows"], out["summary"]["total_rows"], out["summary"]["has_ground_truth"])
+    return out
+
+
 @api.post("/explain", response_model=ExplanationOut, tags=["prediction"])
 def explain(patient: PatientInput, svc: ModelService = Depends(get_service)):
     return svc.explain(patient.model_dump())
@@ -131,3 +144,6 @@ def rules():
 
 
 app.include_router(api)
+
+if config.FRONTEND_DIR.exists():
+    app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="frontend")

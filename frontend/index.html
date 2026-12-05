@@ -14,7 +14,8 @@
     </div>
     <div class="top-actions">
       <span id="status" class="pill pill-off" role="status">Checking API...</span>
-      <button id="btn-settings" class="btn btn-ghost" type="button">Settings</button>
+      <button id="btn-quick-upload" class="btn btn-sm" type="button">Upload test CSV</button>
+      <button id="btn-settings" class="btn btn-ghost btn-sm" type="button">Settings</button>
     </div>
   </header>
 
@@ -28,17 +29,40 @@
     <button class="tab" role="tab" data-tab="data" aria-selected="false">Data explorer</button>
   </nav>
 
+  <div id="csv-context" class="context-bar" hidden>
+    <div class="context-info">
+      <span class="pill pill-on">Active test CSV</span>
+      <span id="csv-context-text" class="small"></span>
+    </div>
+    <div class="context-actions">
+      <button id="btn-ctx-risk" class="btn btn-ghost btn-sm" type="button">Inspect top risk</button>
+      <button id="btn-ctx-model" class="btn btn-ghost btn-sm" type="button">Model eval</button>
+      <button id="btn-ctx-clear" class="btn btn-ghost btn-sm" type="button">Clear CSV</button>
+    </div>
+  </div>
+
   <main>
     <!-- ================= Risk check ================= -->
     <section id="tab-risk" class="panel active">
       <div class="grid-2">
         <form id="patient-form" class="card" autocomplete="off">
-          <h2>Patient details</h2>
+          <div class="card-head">
+            <h2>Patient details</h2>
+          </div>
+          <div id="csv-patient-bar" class="csv-patient-bar" hidden>
+            <label for="csv-patient-select" class="small">Loaded from test CSV</label>
+            <div class="csv-patient-nav">
+              <button id="btn-prev-patient" class="btn btn-ghost btn-sm" type="button" title="Previous patient">&lsaquo;</button>
+              <select id="csv-patient-select"></select>
+              <button id="btn-next-patient" class="btn btn-ghost btn-sm" type="button" title="Next patient">&rsaquo;</button>
+            </div>
+          </div>
+
           <div class="field"><label for="gender">Gender</label>
-            <select id="gender"><option>Female</option><option>Male</option></select></div>
+            <select id="gender"><option>Female</option><option>Male</option><option>Other</option></select></div>
 
           <div class="field"><label for="age">Age <output id="age-out">60</output> years</label>
-            <input type="range" id="age" min="1" max="100" value="60"></div>
+            <input type="range" id="age" min="0.1" max="100" step="0.1" value="60"></div>
 
           <div class="row">
             <div class="field"><label for="hypertension">Hypertension</label>
@@ -61,10 +85,10 @@
             </select></div>
 
           <div class="field"><label for="avg_glucose_level">Average glucose <output id="glucose-out">105</output> mg/dL</label>
-            <input type="range" id="avg_glucose_level" min="50" max="300" value="105"></div>
+            <input type="range" id="avg_glucose_level" min="30" max="500" step="0.5" value="105"></div>
 
           <div class="field"><label for="bmi">BMI <output id="bmi-out">27.0</output></label>
-            <input type="range" id="bmi" min="10" max="60" step="0.5" value="27">
+            <input type="range" id="bmi" min="10" max="100" step="0.1" value="27">
             <label class="check"><input type="checkbox" id="bmi-unknown"> BMI not known</label></div>
 
           <div class="field"><label for="smoking_status">Smoking status</label>
@@ -75,7 +99,10 @@
 
         <div class="stack">
           <div class="card" id="result-card" aria-live="polite">
-            <h2>Result</h2>
+            <div class="card-head">
+              <h2>Result</h2>
+              <span id="actual-outcome" class="pill" hidden></span>
+            </div>
             <div id="result-error" class="error" hidden></div>
             <div id="result-body">
               <div class="metrics">
@@ -116,25 +143,71 @@
     <!-- ================= Batch ================= -->
     <section id="tab-batch" class="panel">
       <div class="card">
-        <h2>Score many patients from a CSV</h2>
+        <h2>Upload test CSV &amp; run full pipeline</h2>
         <p class="muted">Columns: gender, age, hypertension, heart_disease, ever_married, work_type,
-          Residence_type, avg_glucose_level, bmi (may be empty), smoking_status. Up to 500 rows.
-          Extra columns (for example the Kaggle id and stroke) are ignored.</p>
+          Residence_type, avg_glucose_level, bmi (may be empty or N/A), smoking_status. Optional: id, stroke (enables live model evaluation across all tabs). Up to 10,000 rows.</p>
+        <div id="csv-dropzone" class="dropzone">
+          <input type="file" id="csv-file" accept=".csv,text/csv">
+          <p class="muted small" style="margin:6px 0 0;">Drop a test CSV file here or choose a file &mdash; the entire app runs and updates automatically.</p>
+        </div>
         <div class="row-actions">
-          <input type="file" id="csv-file" accept=".csv">
-          <button id="btn-score" class="btn" type="button" disabled>Score patients</button>
+          <button id="btn-score" class="btn" type="button" disabled>Re-run analysis</button>
+          <button id="btn-demo-csv" class="btn btn-ghost" type="button">Run built-in test sample</button>
           <button id="btn-download" class="btn btn-ghost" type="button" hidden>Download results</button>
           <button id="btn-sample" class="btn btn-ghost" type="button">Download sample CSV</button>
         </div>
         <div id="batch-msg" class="muted small"></div>
+        <div id="batch-summary" hidden>
+          <div id="batch-metrics" class="metrics" style="margin-top: 14px;"></div>
+          <div id="batch-chart" class="chart" style="margin-bottom: 14px;"></div>
+          <div class="batch-toolbar">
+            <div id="batch-filters" class="filter-pills">
+              <button type="button" class="filter-pill active" data-filter="ALL">All</button>
+              <button type="button" class="filter-pill" data-filter="HIGH">High risk</button>
+              <button type="button" class="filter-pill" data-filter="MEDIUM">Medium risk</button>
+              <button type="button" class="filter-pill" data-filter="LOW">Low risk</button>
+              <button type="button" class="filter-pill" data-filter="MISMATCH" id="filter-mismatch" hidden>Misclassified</button>
+            </div>
+            <input type="search" id="batch-search" placeholder="Filter by ID, gender, smoking..." aria-label="Filter scored patients">
+          </div>
+          <p class="muted small">Tip: Click any patient row below to inspect their SHAP explanation and What-If curve in the Risk check tab.</p>
+        </div>
         <div class="table-wrap"><table id="batch-table" class="table" hidden></table></div>
       </div>
     </section>
 
     <!-- ================= Model ================= -->
     <section id="tab-model" class="panel">
+      <div id="model-csv-section" hidden>
+        <div class="card">
+          <div class="card-head">
+            <h2>Uploaded test CSV evaluation</h2>
+            <span id="model-csv-subtitle" class="muted small"></span>
+          </div>
+          <div id="model-csv-metrics" class="metrics"></div>
+        </div>
+        <div id="model-csv-eval-grid" class="grid-3" hidden>
+          <div class="card">
+            <h2>Confusion matrix (test CSV)</h2>
+            <div id="csv-cm"></div>
+          </div>
+          <div class="card">
+            <h2>ROC curve (test CSV)</h2>
+            <div id="csv-roc-chart" class="chart"></div>
+          </div>
+          <div class="card">
+            <h2>Threshold trade-off (test CSV)</h2>
+            <div id="csv-thr-chart" class="chart"></div>
+          </div>
+        </div>
+        <div id="model-csv-dist-wrap" class="card" hidden>
+          <h2>Predicted risk distribution (uploaded CSV)</h2>
+          <div id="csv-dist-chart" class="chart"></div>
+        </div>
+      </div>
+
       <div class="card">
-        <h2>Selected model</h2>
+        <h2>Selected model (held-out benchmark)</h2>
         <p id="model-line" class="muted"></p>
         <div id="model-metrics" class="metrics"></div>
       </div>
@@ -155,9 +228,28 @@
 
     <!-- ================= Factors ================= -->
     <section id="tab-factors" class="panel">
+      <div id="factors-csv-section" hidden>
+        <div class="card">
+          <div class="card-head">
+            <h2>Risk factors in uploaded test CSV</h2>
+            <span id="factors-csv-subtitle" class="muted small"></span>
+          </div>
+          <div class="grid-2-equal">
+            <div>
+              <h3 class="subhead">Mean absolute SHAP impact</h3>
+              <div id="csv-shap-abs-chart" class="chart"></div>
+            </div>
+            <div>
+              <h3 class="subhead">Average directional SHAP effect</h3>
+              <div id="csv-shap-dir-chart" class="chart"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="grid-2">
-        <figure class="card"><img data-fig="shap_bar" alt="Mean absolute SHAP values"><figcaption>Mean absolute SHAP value</figcaption></figure>
-        <figure class="card"><img data-fig="shap_summary" alt="SHAP summary plot"><figcaption>SHAP summary</figcaption></figure>
+        <figure class="card"><img data-fig="shap_bar" alt="Mean absolute SHAP values"><figcaption>Mean absolute SHAP value (notebook benchmark)</figcaption></figure>
+        <figure class="card"><img data-fig="shap_summary" alt="SHAP summary plot"><figcaption>SHAP summary (notebook benchmark)</figcaption></figure>
         <figure class="card"><img data-fig="rf_importance" alt="Random forest importance"><figcaption>Random Forest importance</figcaption></figure>
         <figure class="card"><img data-fig="lr_odds_ratios" alt="Logistic regression odds ratios"><figcaption>Logistic Regression odds ratios</figcaption></figure>
       </div>
@@ -172,8 +264,15 @@
     <section id="tab-data" class="panel">
       <div class="card">
         <div class="card-head">
-          <h2>Stroke rate by feature</h2>
+          <div>
+            <h2 id="data-title">Stroke rate by feature</h2>
+            <p id="data-subtitle" class="muted small" style="margin:2px 0 0;"></p>
+          </div>
           <div class="row-actions">
+            <select id="data-source" aria-label="Dataset source">
+              <option value="training">Training dataset</option>
+              <option value="uploaded" disabled>Uploaded test CSV (none)</option>
+            </select>
             <select id="data-feature" aria-label="Feature">
               <option>age</option><option>avg_glucose_level</option><option>bmi</option>
               <option>hypertension</option><option>heart_disease</option><option>ever_married</option>

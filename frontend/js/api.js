@@ -54,6 +54,7 @@ const Api = (() => {
     predict: p => request("POST", "/api/v1/predict", { json: p }),
     explain: p => request("POST", "/api/v1/explain", { json: p }),
     batch: patients => request("POST", "/api/v1/predict/batch", { json: { patients } }),
+    analyzeCsv: (csv_text, filename) => request("POST", "/api/v1/analyze/csv", { json: { csv_text, filename } }),
     whatif: (patient, variable) => request("POST", "/api/v1/whatif", { json: { patient, variable } }),
     strokeRate: (feature, bins) => request("GET", "/api/v1/data/stroke-rate", { params: { feature, bins } }),
     rules: () => request("GET", "/api/v1/rules", { as: "text" }),

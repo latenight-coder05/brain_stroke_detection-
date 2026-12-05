@@ -77,3 +77,30 @@ def test_api_key_enforced(client, monkeypatch):
     monkeypatch.setattr(config, "API_KEY", "secret")
     assert client.get("/api/v1/model/info").status_code == 401
     assert client.get("/api/v1/model/info", headers={"X-API-Key": "wrong"}).status_code == 401
+
+
+def test_frontend_root_served(client):
+    r = client.get("/")
+    assert r.status_code == 200
+    assert "Stroke Risk Pre-Screening" in r.text
+
+
+@needs_model
+def test_analyze_csv_endpoint(client):
+    csv_text = "\n".join([
+        "id,gender,age,hypertension,heart_disease,ever_married,work_type,Residence_type,avg_glucose_level,bmi,smoking_status,stroke",
+        "1,Male,75,1,0,Yes,Private,Urban,205.0,30.1,formerly smoked,1",
+        "2,Female,25,0,0,No,Private,Rural,82.0,21.4,never smoked,0",
+    ])
+    r = client.post("/api/v1/analyze/csv", json={"csv_text": csv_text, "filename": "unit_test.csv"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["summary"]["filename"] == "unit_test.csv"
+    assert body["summary"]["valid_rows"] == 2
+    assert body["evaluation"] is not None
+
+
+@needs_model
+def test_analyze_csv_endpoint_bad_csv_returns_400(client):
+    r = client.post("/api/v1/analyze/csv", json={"csv_text": "gender,age\nMale,40\n"})
+    assert r.status_code == 400

@@ -46,3 +46,45 @@ def test_stroke_rate_groups():
     assert {r["group"] for r in rows} == {"0", "1"}
     with pytest.raises(ValueError):
         stroke_rate_by("not_a_column")
+
+
+def test_analyze_csv_with_ground_truth_and_edge_cases(svc):
+    csv_text = "\n".join([
+        "id,gender,age,hypertension,heart_disease,ever_married,work_type,Residence_type,avg_glucose_level,bmi,smoking_status,stroke",
+        "101,Male,72,1,1,Yes,Private,Urban,210.5,31.2,formerly smoked,1",
+        "102,Female,64,0,0,Yes,Self-employed,Rural,185.0,N/A,never smoked,1",
+        "103,Other,0.08,0,0,No,children,Rural,75.0,16.5,Unknown,0",
+        "104,female,28,0,0,no,private,urban,84.2,,never smoked,0",
+    ])
+    out = svc.analyze_csv(csv_text, filename="test.csv")
+    assert out["summary"]["valid_rows"] == 4
+    assert out["summary"]["has_ground_truth"] is True
+    assert out["summary"]["actual_stroke_cases"] == 2
+    probs = [r["probability"] for r in out["results"]]
+    assert probs == sorted(probs, reverse=True)
+    ev = out["evaluation"]
+    assert ev is not None
+    assert {"Accuracy", "Precision", "Recall", "F1", "ROC-AUC"} <= set(ev["metrics"])
+    cm = ev["confusion_matrix"]
+    assert cm["tn"] + cm["fp"] + cm["fn"] + cm["tp"] == 4
+    assert len(ev["threshold_sweep"]) > 10
+    if out["shap_available"]:
+        assert len(out["global_shap"]) > 0
+
+
+def test_analyze_csv_without_ground_truth(svc):
+    csv_text = "\n".join([
+        "gender,age,hypertension,heart_disease,ever_married,work_type,Residence_type,avg_glucose_level,bmi,smoking_status",
+        "Male,68,1,0,Yes,Private,Urban,165.0,29.5,smokes",
+        "Female,30,0,0,No,Govt_job,Rural,88.0,22.1,never smoked",
+    ])
+    out = svc.analyze_csv(csv_text, filename="no_gt.csv")
+    assert out["summary"]["valid_rows"] == 2
+    assert out["summary"]["has_ground_truth"] is False
+    assert out["evaluation"] is None
+    assert all(r["actual_stroke"] is None for r in out["results"])
+
+
+def test_analyze_csv_missing_column_raises(svc):
+    with pytest.raises(ValueError, match="Missing column"):
+        svc.analyze_csv("gender,age\nMale,50\n")
