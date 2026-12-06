@@ -19,7 +19,7 @@ ALLOWED_ORIGINS = [o.strip() for o in os.getenv("STROKE_CORS_ORIGINS", _default_
 CORS_ORIGIN_REGEX = os.getenv("STROKE_CORS_ORIGIN_REGEX", r"https://.*\.vercel\.app")
 
 MAX_BATCH = 500
-MAX_CSV_ROWS = 10000
+MAX_CSV_ROWS = 100000
 
 # figures the API is allowed to serve (whitelist, so nobody can read arbitrary files)
 FIGURES = {

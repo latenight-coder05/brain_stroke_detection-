@@ -12,7 +12,8 @@ from contextlib import asynccontextmanager
 import pandas as pd
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend import config
@@ -45,6 +46,7 @@ app = FastAPI(
     description="Serves the Project 89 stroke model. Decision-support prototype, not a medical device.",
     lifespan=lifespan,
 )
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.ALLOWED_ORIGINS,
@@ -121,7 +123,7 @@ def analyze_csv(body: CsvAnalyzeIn, svc: ModelService = Depends(get_service)):
         raise HTTPException(400, str(e))
     log.info("analyze_csv -> %d/%d rows scored (gt=%s)",
              out["summary"]["valid_rows"], out["summary"]["total_rows"], out["summary"]["has_ground_truth"])
-    return out
+    return JSONResponse(content=out)
 
 
 @api.post("/explain", response_model=ExplanationOut, tags=["prediction"])

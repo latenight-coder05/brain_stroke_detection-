@@ -106,3 +106,18 @@ def test_json_bundle_parity_and_fallback(svc, tmp_path):
     shutil.copy2(json_src, tmp_path / "stroke_model.json")
     fallback_svc = ModelService(corrupt_joblib)
     assert fallback_svc.predict(PATIENT) == svc.predict(PATIENT)
+
+
+def test_analyze_csv_skips_invalid_rows_and_supports_50k_limit(svc):
+    assert config.MAX_CSV_ROWS >= 50000
+    csv_text = "\n".join([
+        "id,gender,age,hypertension,heart_disease,ever_married,work_type,Residence_type,avg_glucose_level,bmi,smoking_status,stroke",
+        "1,Male,70,1,0,Yes,Private,Urban,200.0,30.0,smokes,1",
+        "2,Robot,40,0,0,No,Private,Rural,90.0,22.0,never smoked,0",
+        "3,Female,-5,0,0,No,Private,Rural,90.0,22.0,never smoked,0",
+    ])
+    out = svc.analyze_csv(csv_text, filename="mixed.csv")
+    assert out["summary"]["total_rows"] == 3
+    assert out["summary"]["valid_rows"] == 1
+    assert out["summary"]["skipped_rows"] == 2
+    assert len(out["summary"]["skipped_errors"]) == 2

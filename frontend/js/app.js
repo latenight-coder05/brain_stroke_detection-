@@ -270,7 +270,7 @@
       $("batch-msg").textContent = "Backend is offline. Start uvicorn backend.main:app --port 8000 first.";
       return;
     }
-    $("batch-msg").textContent = `Running full ML pipeline on ${rawCsvFilename || "uploaded CSV"}...`;
+    $("batch-msg").textContent = `Running full ML pipeline on ${rawCsvFilename || "uploaded CSV"} (large files may take a few seconds)...`;
     $("btn-score").disabled = true;
     try {
       csvAnalysis = await Api.analyzeCsv(rawCsvText, rawCsvFilename);
@@ -338,9 +338,9 @@
     $("data-source").value = "uploaded";
     loadDataTab();
 
-    // 6. Risk check tab (populate patient selector + load highest-risk patient)
+    // 6. Risk check tab (populate patient selector with top 500 + load highest-risk patient)
     const sel = $("csv-patient-select");
-    sel.innerHTML = results.map((r, i) => {
+    sel.innerHTML = results.slice(0, 500).map((r, i) => {
       const idTag = r.id ? `ID ${r.id}` : `Row ${r.row_index}`;
       const gtTag = r.actual_stroke !== null && r.actual_stroke !== undefined ? ` · actual:${r.actual_stroke}` : "";
       return `<option value="${i}">#${i + 1} (${idTag}) · age ${fmtAge(r.age)} · ${pct(r.probability)} ${r.risk_band}${gtTag}</option>`;
@@ -652,10 +652,18 @@
     const groups = new Map();
 
     if (numeric) {
-      const vals = results.map(r => r[feature]).filter(v => v !== null && v !== undefined && !Number.isNaN(v));
-      if (!vals.length) return [];
-      const min = Math.min(...vals);
-      const max = Math.max(...vals);
+      let min = Infinity;
+      let max = -Infinity;
+      let count = 0;
+      for (let i = 0; i < results.length; i++) {
+        const v = results[i][feature];
+        if (v !== null && v !== undefined && !Number.isNaN(v)) {
+          if (v < min) min = v;
+          if (v > max) max = v;
+          count += 1;
+        }
+      }
+      if (!count) return [];
       const span = max - min || 1;
       const step = span / bins;
       const digits = feature === "bmi" ? 1 : 0;
